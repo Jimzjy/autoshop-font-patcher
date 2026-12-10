@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { getStatus, applyPatch, revertPatch, fonts } from "../lib/patch.mjs";
 import { THEMES, THEME_ROLES } from "../lib/theme.mjs";
 import { runningAutoShop, assertNotRunning } from "../lib/process.mjs";
-import { installedFonts, sortForDisplay } from "../lib/fonts.mjs";
+import { installedFonts, isInstalledFont, sortForDisplay } from "../lib/fonts.mjs";
 import { PAGE } from "../web/page.mjs";
 
 const STARTED_AT = new Date().toISOString();
@@ -71,14 +71,24 @@ const readBody = (req) => new Promise((resolve) => {
   req.on("end", () => { try { resolve(body ? JSON.parse(body) : {}); } catch { resolve({}); } });
 });
 
+/**
+ * 界面用的状态：在 getStatus() 之上补三样界面才用得到的东西。
+ * - running：AutoShop 是否在运行（fresh = 刚改完文件，跳过缓存重新检测）
+ * - isolated：AUTOSHOP_DIR 指到了别的目录（对着副本联调），界面要明示这不是正式安装目录
+ * - previous.fontInstalled：上一版（升级前）用的字体现在还装没装，决定「按上一版的设置重新应用」能不能直接做
+ */
+function uiState({ fresh = false } = {}) {
+  const s = getStatus();
+  if (s.previous && s.previous.fontName) s.previous.fontInstalled = isInstalledFont(s.previous.fontName);
+  return { ...s, running: runningAutoShop({ fresh }), exePath: fonts.EXE, isolated: Boolean(process.env.AUTOSHOP_DIR) };
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   try {
     if (req.method === "GET" && url.pathname === "/") return send(res, 200, PAGE);
     if (req.method === "GET" && url.pathname === "/api/whoami") return send(res, 200, whoAmI(activePort));
-    if (req.method === "GET" && url.pathname === "/api/state") {
-      return send(res, 200, { ...getStatus(), running: runningAutoShop(), exePath: fonts.EXE });
-    }
+    if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, uiState());
     if (req.method === "GET" && url.pathname === "/api/fonts") {
       return send(res, 200, { fonts: sortForDisplay(installedFonts()) });
     }
@@ -105,9 +115,9 @@ const server = http.createServer(async (req, res) => {
           theme: hasTheme ? opts.theme : null,
           colors: hasTheme && opts.theme === "custom" ? opts.colors : null,
         });
-        return send(res, 200, { ok: true, ...r, state: { ...getStatus(), running: runningAutoShop({ fresh: true }) } });
+        return send(res, 200, { ok: true, ...r, state: uiState({ fresh: true }) });
       } catch (e) {
-        return send(res, 400, { ok: false, error: String(e.message ?? e), state: { ...getStatus(), running: runningAutoShop({ fresh: true }) } });
+        return send(res, 400, { ok: false, error: String(e.message ?? e), state: uiState({ fresh: true }) });
       }
     }
     if (req.method === "POST" && url.pathname === "/api/revert") {
@@ -115,10 +125,11 @@ const server = http.createServer(async (req, res) => {
       try {
         if (opts.kill) assertNotRunning({ kill: true });
         else assertNotRunning();
-        const r = revertPatch();
-        return send(res, 200, { ok: true, ...r, state: { ...getStatus(), running: runningAutoShop({ fresh: true }) } });
+        // force：当前文件哈希与记录不符时仍然还原（界面上的「强制还原」复选框）
+        const r = revertPatch({ force: Boolean(opts.force) });
+        return send(res, 200, { ok: true, ...r, state: uiState({ fresh: true }) });
       } catch (e) {
-        return send(res, 400, { ok: false, error: String(e.message ?? e), state: { ...getStatus(), running: runningAutoShop({ fresh: true }) } });
+        return send(res, 400, { ok: false, error: String(e.message ?? e), state: uiState({ fresh: true }) });
       }
     }
     send(res, 404, { ok: false, error: "not found" });

@@ -10,7 +10,7 @@
 - Node.js 18 或更高
 - 已安装的 AutoShop（默认路径 `C:\Inovance Control\AutoShop\AutoShop.exe`）
 
-适配版本：AutoShop V4.12.0.2（其他版本会在写入前安全中止，不会盲改）。
+适配版本：AutoShop V4.12.0.3（其他版本会在写入前安全中止，不会盲改）。
 
 ## 图形界面（推荐）
 
@@ -36,10 +36,20 @@ node bin/autoshop-font-patcher.mjs install --theme dark           # 只应用暗
 node bin/autoshop-font-patcher.mjs install --theme atomOneDark    # Atom One Dark
 node bin/autoshop-font-patcher.mjs install --theme githubDark     # GitHub Dark
 node bin/autoshop-font-patcher.mjs install --theme original       # 恢复原始配色
+node bin/autoshop-font-patcher.mjs install --previous             # AutoShop 升级后，按上一版的设置重新应用
 node bin/autoshop-font-patcher.mjs revert                         # 从备份完整还原
 ```
 
+AutoShop 不在默认目录时，设置环境变量 `AUTOSHOP_DIR` 指到安装目录。
+
 逐项自定义颜色只在图形界面提供。
+
+## AutoShop 升级后
+
+升级会换掉 AutoShop.exe 和 SciLexer.dll，之前的补丁随之失效。工具能识别这种情况：
+
+- 升级前留下的备份**不会**被拿来覆盖新版（那等于把软件换回旧版）；下次应用补丁时它们会自动改名归档（如 `AutoShop.exe.bak.20260723`），再按新版文件重建备份。
+- `status` 会显示上一版用的字体和配色（来自旧记录）。执行 `install --previous` 可把上一版的设置原样搬到新版；字体被卸载时可用 `install --previous --font "<名称>"` 覆盖字体一项。
 
 ## 还原
 
